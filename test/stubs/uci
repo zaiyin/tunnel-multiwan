@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""uci-stub — implementasi minimal perintah uci untuk tes di host (bukan OpenWrt).
+Mendukung: show, get, add, set, del, add_list, del_list, commit.
+Env: TMW_CONFIG_FILE (file UCI), TMW_CONFIG_NAME (default tunnel-multiwan).
+Format show mengikuti `uci show` asli: <cfg>.<sec>=<type>,
+<cfg>.<sec>.<opt>='<val>' (list diulang per baris).
+"""
+import sys, os, re, random
+
+CFG_FILE = os.environ.get("TMW_CONFIG_FILE", "/etc/config/tunnel-multiwan")
+CFG_NAME = os.environ.get("TMW_CONFIG_NAME", "tunnel-multiwan")
+
+
+def parse(path):
+    blocks = []  # {"type","name","lines","opts":[(kind,key,val)]}
+    cur = None
+    try:
+        with open(path) as f:
+            lines = f.read().split("\n")
+    except FileNotFoundError:
+        return blocks
+    for line in lines:
+        if line == "" and cur is None:
+            continue
+        m = re.match(r"^config\s+(\S+)\s+'([^']*)'\s*$", line)
+        if m:
+            cur = {"type": m.group(1), "name": m.group(2), "lines": [line], "opts": []}
+            blocks.append(cur)
+            continue
+        if cur is None:
+            # baris komentar/header sebelum config pertama
+            blocks.append({"type": None, "name": None, "lines": [line], "opts": []})
+            cur = blocks[-1]
+            continue
+        cur["lines"].append(line)
+        m2 = re.match(r"^\s*option\s+(\S+)\s+'(.*)'\s*$", line)
+        if m2:
+            cur["opts"].append(("option", m2.group(1), m2.group(2)))
+            continue
+        m3 = re.match(r"^\s*list\s+(\S+)\s+'(.*)'\s*$", line)
+        if m3:
+            cur["opts"].append(("list", m3.group(1), m3.group(2)))
+            continue
+        m4 = re.match(r"^\s*option\s+(\S+)\s+(\S+)\s*$", line)
+        if m4:
+            cur["opts"].append(("option", m4.group(1), m4.group(2)))
+    return blocks
+
+
+def save(blocks):
+    out = []
+    for b in blocks:
+        out.extend(b["lines"])
+    with open(CFG_FILE, "w") as f:
+        f.write("\n".join(out).rstrip("\n") + "\n")
+
+
+def q(v):
+    return "'" + v.replace("'", "'\\''") + "'"
+
+
+def find(blocks, name):
+    for b in blocks:
+        if b["name"] == name:
+            return b
+    return None
+
+
+def cmd_show(args):
+    blocks = parse(CFG_FILE)
+    for b in blocks:
+        if b["type"] is None:
+            continue
+        print(f"{CFG_NAME}.{b['name']}={b['type']}")
+        for kind, key, val in b["opts"]:
+            print(f"{CFG_NAME}.{b['name']}.{key}={q(val)}")
+    return 0
+
+
+def cmd_get(args):
+    # uci get <cfg>.<sec>.<opt>
+    path = args[0]
+    parts = path.split(".")
+    if len(parts) != 3:
+        return 1
+    _, sec, opt = parts
+    for b in parse(CFG_FILE):
+        if b["name"] == sec:
+            for kind, key, val in b["opts"]:
+                if kind == "option" and key == opt:
+                    print(val)
+                    return 0
+    return 1
+
+
+def cmd_add(args):
+    # uci add <cfg> <type> -> cetak nama section baru
+    typ = args[1]
+    name = "cfg" + "".join(random.choice("0123456789abcdef") for _ in range(6))
+    blocks = parse(CFG_FILE)
+    blocks.append({"type": typ, "name": name, "lines": [f"config {typ} '{name}'"], "opts": []})
+    save(blocks)
+    print(name)
+    return 0
+
+
+def cmd_set(args):
+    # uci set <cfg>.<sec>.<opt>=<value>
+    arg = args[0]
+    left, _, val = arg.partition("=")
+    parts = left.split(".")
+    if len(parts) != 3:
+        return 1
+    _, sec, opt = parts
+    blocks = parse(CFG_FILE)
+    b = find(blocks, sec)
+    if b is None:
+        return 1
+    # ganti baris option yang ada, atau sisipkan setelah baris config
+    new_line = f"\toption {opt} {q(val)}"
+    replaced = False
+    for i, ln in enumerate(b["lines"]):
+        m = re.match(r"^\s*option\s+(\S+)\s+.*$", ln)
+        if m and m.group(1) == opt:
+            b["lines"][i] = new_line
+            replaced = True
+            break
+    if not replaced:
+        b["lines"].insert(1, new_line)
+    # update opts
+    b["opts"] = [(k, kk, vv) for (k, kk, vv) in b["opts"] if not (k == "option" and kk == opt)]
+    b["opts"].append(("option", opt, val))
+    save(blocks)
+    return 0
+
+
+def cmd_del(args):
+    # uci del <cfg>.<sec>[.<opt>]
+    parts = args[0].split(".")
+    blocks = parse(CFG_FILE)
+    if len(parts) == 2:
+        sec = parts[1]
+        blocks = [b for b in blocks if b["name"] != sec]
+    elif len(parts) == 3:
+        _, sec, opt = parts
+        b = find(blocks, sec)
+        if b is None:
+            return 1
+        b["lines"] = [ln for ln in b["lines"]
+                      if not re.match(r"^\s*(option|list)\s+" + re.escape(opt) + r"\s+.*$", ln)]
+        b["opts"] = [(k, kk, vv) for (k, kk, vv) in b["opts"] if kk != opt]
+    save(blocks)
+    return 0
+
+
+def cmd_add_list(args):
+    # uci add_list <cfg>.<sec>.<opt>=<value>
+    arg = args[0]
+    left, _, val = arg.partition("=")
+    _, sec, opt = left.split(".")
+    blocks = parse(CFG_FILE)
+    b = find(blocks, sec)
+    if b is None:
+        return 1
+    for kind, key, vv in b["opts"]:
+        if kind == "list" and key == opt and vv == val:
+            return 0
+    b["lines"].append(f"\tlist {opt} {q(val)}")
+    b["opts"].append(("list", opt, val))
+    save(blocks)
+    return 0
+
+
+def cmd_del_list(args):
+    arg = args[0]
+    left, _, val = arg.partition("=")
+    _, sec, opt = left.split(".")
+    blocks = parse(CFG_FILE)
+    b = find(blocks, sec)
+    if b is None:
+        return 1
+    b["lines"] = [ln for ln in b["lines"]
+                  if not (re.match(r"^\s*list\s+" + re.escape(opt) + r"\s+.*$", ln)
+                          and ln.rstrip().endswith(q(val)))]
+    b["opts"] = [(k, kk, vv) for (k, kk, vv) in b["opts"]
+                 if not (k == "list" and kk == opt and vv == val)]
+    save(blocks)
+    return 0
+
+
+def main():
+    if len(sys.argv) < 2:
+        return 1
+    cmd, args = sys.argv[1], sys.argv[2:]
+    fn = {"show": cmd_show, "get": cmd_get, "add": cmd_add, "set": cmd_set,
+          "del": cmd_del, "add_list": cmd_add_list, "del_list": cmd_del_list,
+          "commit": lambda a: 0}.get(cmd)
+    if fn is None:
+        print(f"uci-stub: perintah '{cmd}' tidak didukung", file=sys.stderr)
+        return 1
+    return fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
