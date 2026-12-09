@@ -1,0 +1,17 @@
+#!/bin/sh
+# 99-tunnel-multiwan - jalankan ulang setup jaringan saat interface WAN naik/turun
+# (rute/gateway bisa berubah saat DHCP renew atau interface restart).
+[ "$ACTION" = ifup ] || [ "$ACTION" = ifdown ] || exit 0
+[ -x /etc/init.d/tunnel-multiwan ] || exit 0
+[ -f /etc/config/tunnel-multiwan ] || exit 0
+grep -q "option interface '$INTERFACE'" /etc/config/tunnel-multiwan 2>/dev/null || exit 0
+# JANGAN reload bila service tidak aktif: reload saat boot (sebelum service
+# jalan) hanya membuang waktu — gen-config + xray -test + setup-net +
+# dnsmasq reload, per WAN yang naik/turun — dan menunda interface naik
+# bila netifd menunggu hotplug selesai. Reload juga tidak ada gunanya bila
+# service mati. OFF harus benar-benar berarti tidak ada perubahan jaringan.
+# (Reload berbarengan sudah diserialkan procd_lock di rc.common.)
+[ "$(uci get tunnel-multiwan.global.enabled 2>/dev/null)" = 1 ] || exit 0
+[ -f /var/run/tunnel-multiwan.pid ] || exit 0
+kill -0 "$(cat /var/run/tunnel-multiwan.pid 2>/dev/null)" 2>/dev/null || exit 0
+/etc/init.d/tunnel-multiwan reload
