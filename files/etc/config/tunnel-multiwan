@@ -1,0 +1,103 @@
+# Tunnel MultiWAN - konfigurasi default
+# Service DEFAULT OFF (enabled 0): fresh install TIDAK jalan sendiri dan
+# TIDAK mengubah jaringan apa pun. Cara menyalakan: isi node dulu lewat LuCI
+# (Services -> Tunnel MultiWAN -> Node), lalu aktifkan di Settings (Aktif)
+# atau: uci set tunnel-multiwan.global.enabled=1; uci commit; \
+#   /etc/init.d/tunnel-multiwan enable; /etc/init.d/tunnel-multiwan start
+# Posisi OFF benar-benar berarti tidak ada perubahan nft/dnsmasq.
+# Service juga menolak start bila belum ada node valid (lihat log).
+
+config global 'global'
+	option enabled '0'
+	option log_level 'warning'
+	# dns_port: port pertama DNS (5353); port kedua = dns_port+1 (5354).
+	# Keduanya inbound "tunnel" Xray yang meneruskan query DNS ke IP server DoH.
+	option dns_port '5353'
+	option tproxy_port '12345'
+	option socks_port '1080'
+	option lan_iface 'br-lan'
+	option geodata_dir '/usr/share/tmw'
+	# Geodata OPSIONAL: tanpa geoip.dat/geosite.dat service tetap jalan,
+	# rule geosite/geoip dilewati dengan peringatan di log. Path custom
+	# (mis. file dari paket xray-core feed di /usr/share/xray/ atau file
+	# sendiri) — kosong = <geodata_dir>/geoip.dat dan <geodata_dir>/geosite.dat.
+	# Kedua file HARUS di direktori yang sama (Xray hanya punya satu
+	# direktori aset); bila beda direktori, rule untuk file yang di luar
+	# direktori aset dilewati.
+	#   option geoip_path '/usr/share/xray/geoip.dat'
+	#   option geosite_path '/usr/share/xray/geosite.dat'
+	# Base URL update geodata (file geoip.dat/geosite.dat + .sha256sum).
+	option geodata_url 'https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download'
+	# Path binary Xray sistem (paket feed xray-core). Kosong = /usr/bin/xray.
+	# Bisa diubah lewat LuCI (Settings) bila Xray terinstall di lokasi lain.
+	option xray_bin '/usr/bin/xray'
+
+# Contoh node VLESS (NONAKTIF). Ganti address/port/uuid dengan milikmu.
+config node 'n1'
+	option enabled '0'
+	option name 'SG-VLESS-1'
+	option protocol 'vless'
+	option address 'sg.example.com'
+	option port '443'
+	option uuid '00000000-0000-0000-0000-000000000000'
+	option flow 'xtls-rprx-vision'
+	option tls '1'
+	option transport 'tcp'
+
+config wan 'wan'
+	option enabled '1'
+	option interface 'wan'
+	option mode 'direct'
+	option in_lb '1'
+
+config wan 'wan2'
+	option enabled '1'
+	option interface 'wan2'
+	option mode 'direct'
+	option in_lb '1'
+
+# Contoh WAN ketiga (NONAKTIF): dual jalur, VPN lewat node n1.
+config wan 'wan3'
+	option enabled '0'
+	option interface 'wan3'
+	option mode 'dual'
+	option node 'n1'
+	option in_lb '1'
+
+# Bank -> WAN direct (wan2)
+config rule 'r1'
+	option enabled '1'
+	option name 'Bank'
+	option type 'domain'
+	list domain 'bca.co.id'
+	list domain 'klikbca.com'
+	list domain 'bankmandiri.co.id'
+	list domain 'livinmandiri.co.id'
+	option target 'wan-direct'
+	option wan 'wan2'
+
+# Game -> WAN tertentu (wan). Ubah target ke 'wan-vpn' + wan 'wan3'
+# kalau mau game lewat VPN setelah node diisi.
+config rule 'r2'
+	option enabled '1'
+	option name 'Game'
+	option type 'domain'
+	list domain 'mlbb.com'
+	list domain 'mobilelegends.com'
+	option target 'wan-direct'
+	option wan 'wan'
+
+# Iklan -> block (pakai geosite category-ads-all)
+config rule 'r3'
+	option enabled '1'
+	option name 'Iklan'
+	option type 'geosite'
+	option geosite 'category-ads-all'
+	option target 'block'
+
+config dns 'dns'
+	option enabled '1'
+	option doh 'https://dns.google/dns-query'
+	option doh2 'https://cloudflare-dns.com/dns-query'
+	option block_port53 '1'
+	option redirect_lan53 '1'
