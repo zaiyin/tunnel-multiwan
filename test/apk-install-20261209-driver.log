@@ -1,0 +1,229 @@
+
+===== A daemon pra-install (ubusd/rpcd/uhttpd) =====
+srw-rw-rw-    1 root     root             0 Dec  9 00:32 /var/run/ubus/ubus.sock
+uhttpd listen 8080 (0x1F90) via /proc/net/tcp:
+grep: /proc/net/tcp: No such file or directory
+(tidak listen)
+marker-luci-pre ditulis — host akan curl 127.0.0.1:8080
+PID awal: ubusd=2852 rpcd=2859 uhttpd=2863
+
+===== B apk add kedua .apk + dependensi lokal =====
+-rw-rw----    1 root     root           751 Dec  9 00:29 /root/deps/coreutils-9.9-r2.apk
+-rw-rw----    1 root     root         17565 Dec  9 00:29 /root/deps/coreutils-base64-9.9-r2.apk
+-rw-rw----    1 root     root        232440 Dec  9 00:29 /root/deps/ip-full-6.18.0-r2.apk
+-rw-rw----    1 root     root        145802 Dec  9 00:29 /root/deps/jq-1.8.1-r2.apk
+-rw-rw----    1 root     root          3602 Dec  9 00:29 /root/deps/kmod-nf-tproxy-6.12.112-r1.apk
+-rw-rw----    1 root     root          3461 Dec  9 00:29 /root/deps/kmod-nft-tproxy-6.12.112-r1.apk
+-rw-rw----    1 root     root        159206 Dec  9 00:29 /root/deps/libbpf1-1.6.2-r1.apk
+-rw-rw----    1 root     root         40567 Dec  9 00:29 /root/deps/libelf1-0.192-r1.apk
+-rw-rw----    1 root     root       2556402 Dec  9 00:29 /root/deps/libopenssl3-3.5.9-r1.apk
+-rw-rw----    1 root     root        214891 Dec  9 00:29 /root/deps/libpcre2-10.47-r1.apk
+-rw-rw----    1 root     root        218329 Dec  9 00:29 /root/deps/wget-ssl-1.25.0-r3.apk
+-rw-rw----    1 root     root      12208860 Dec  9 00:29 /root/deps/xray-core-26.11.9-r1.apk
+-rw-r-----    1 root     root       7838904 Dec  9 00:25 /root/tunnel-multiwan-geodata_1.0.0-1_x86_64.apk
+-rw-r-----    1 root     root         34888 Dec  9 00:25 /root/tunnel-multiwan_1.0.0-4_x86_64.apk
+wgetFailed to send request: Operation not permitted
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/packages/packages.adb: unexpected end of file
+wgetFailed to send request: Operation not permitted
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/base/packages.adb: unexpected end of file
+wgetFailed to send request: Operation not permitted
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/kmods/6.12.112-1-b4125196ecec75391093e1e2edeba490/packages.adb: unexpected end of file
+wgetFailed to send request: Operation not permitted
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/luci/packages.adb: unexpected end of file
+wgetFailed to send request: Operation not permitted
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/packages/packages.adb: unexpected end of file
+wgetFailed to send request: Operation not permitted
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/routing/packages.adb: unexpected end of file
+wgetFailed to send request: Operation not permitted
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/telephony/packages.adb: unexpected end of file
+wgetFailed to send request: Operation not permitted
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/video/packages.adb: unexpected end of file
+( 1/14) Installing coreutils (9.9-r2)
+  Executing coreutils-9.9-r2.post-install
+( 2/14) Installing coreutils-base64 (9.9-r2)
+  Executing coreutils-base64-9.9-r2.post-install
+  * add alternative: /bin/base64 -> /usr/libexec/base64-coreutils
+( 3/14) Installing libelf1 (0.192-r1)
+  Executing libelf1-0.192-r1.post-install
+( 4/14) Installing libbpf1 (1.6.2-r1)
+  Executing libbpf1-1.6.2-r1.post-install
+( 5/14) Installing ip-full (6.18.0-r2)
+  Executing ip-full-6.18.0-r2.post-install
+  * add alternative: /sbin/ip -> /usr/libexec/ip-full
+( 6/14) Installing jq (1.8.1-r2)
+  Executing jq-1.8.1-r2.post-install
+( 7/14) Installing kmod-nf-tproxy (6.12.112-r1)
+  Executing kmod-nf-tproxy-6.12.112-r1.post-install
+( 8/14) Installing kmod-nft-tproxy (6.12.112-r1)
+  Executing kmod-nft-tproxy-6.12.112-r1.post-install
+( 9/14) Installing libopenssl3 (3.5.9-r1)
+  Executing libopenssl3-3.5.9-r1.post-install
+(10/14) Installing libpcre2 (10.47-r1)
+  Executing libpcre2-10.47-r1.post-install
+(11/14) Installing wget-ssl (1.25.0-r3)
+  Executing wget-ssl-1.25.0-r3.post-install
+  * add alternative: /usr/bin/wget -> /usr/libexec/wget-ssl
+(12/14) Installing xray-core (26.11.9-r1)
+  Executing xray-core-26.11.9-r1.post-install
+  * /etc/rc.common: /lib/functions/procd.sh: line 54: can't create /var/lock/procd_xray.lock: nonexistent directory
+  * /etc/rc.common: /lib/functions/procd.sh: line 54: can't create /var/lock/procd_xray.lock: nonexistent directory
+(13/14) Installing tunnel-multiwan (1.0.0-r4)
+  Executing tunnel-multiwan-1.0.0-r4.post-install
+(14/14) Installing tunnel-multiwan-geodata (1.0.0-r1)
+OK: 78.0 MiB in 150 packages
+apk add exit=0
+--- paket terpasang ---
+coreutils-9.9-r2 x86_64 {feeds/packages/feeds/packages/utils/coreutils} (GPL-3.0-or-later) [installed]
+coreutils-base64-9.9-r2 x86_64 {feeds/packages/feeds/packages/utils/coreutils} (GPL-3.0-or-later) [installed]
+ip-full-6.18.0-r2 x86_64 {feeds/base/network/utils/iproute2} (GPL-2.0) [installed]
+jq-1.8.1-r2 x86_64 {feeds/packages/feeds/packages/utils/jq} (MIT) [installed]
+kmod-nf-tproxy-6.12.112-r1 x86_64 {feeds/base/kernel/linux} (GPL-2.0-only) [installed]
+kmod-nft-core-6.12.112-r1 x86_64 {feeds/base/kernel/linux} (GPL-2.0-only) [installed]
+kmod-nft-fib-6.12.112-r1 x86_64 {feeds/base/kernel/linux} (GPL-2.0-only) [installed]
+kmod-nft-nat-6.12.112-r1 x86_64 {feeds/base/kernel/linux} (GPL-2.0-only) [installed]
+kmod-nft-offload-6.12.112-r1 x86_64 {feeds/base/kernel/linux} (GPL-2.0-only) [installed]
+kmod-nft-tproxy-6.12.112-r1 x86_64 {feeds/base/kernel/linux} (GPL-2.0-only) [installed]
+tunnel-multiwan-1.0.0-r4 x86_64 {tunnel-multiwan} (GPL-3.0) [installed]
+tunnel-multiwan-geodata-1.0.0-r1 x86_64 {tunnel-multiwan-geodata} (GPL-3.0) [installed]
+wget-ssl-1.25.0-r3 x86_64 {feeds/packages/feeds/packages/net/wget} (GPL-3.0-or-later) [installed]
+xray-core-26.11.9-r1 x86_64 {feeds/packages/feeds/packages/net/xray-core} (MPL-2.0) [installed]
+--- file terpasang paket utama ---
+-rw-rw----    1 root     root          3478 Dec  9 00:16 /etc/config/tunnel-multiwan
+-rwxr-xr-x    1 root     root          6254 Dec  9 00:16 /etc/init.d/tunnel-multiwan
+gen-config.sh
+import-sub.sh
+setup-net.sh
+tmw-lib.sh
+tmw-run.sh
+tmw-status.sh
+uci-move.sh
+update-geodata.sh
+99-tunnel-multiwan
+(cek LuCI JS di bawah)
+/www/luci-static/resources/view/tunnel-multiwan
+/www/luci-static/resources/icons/tunnel_disabled.svg
+/www/luci-static/resources/icons/tunnel.svg
+/usr/share/rpcd/acl.d/tunnel-multiwan.json
+tunnel-multiwan.json
+--- geodata ---
+drwxrwx---    2 root     root            80 Dec  9 00:33 .
+drwxr-xr-x   14 root     root           280 Dec  9 00:33 ..
+-rw-r--r--    1 root     root      16752043 Dec  9 00:16 geoip.dat
+-rw-r--r--    1 root     root      11689463 Dec  9 00:16 geosite.dat
+00e3003d790c8e28cc5a177d296226dc0f630c296382abd00e6222064ecdc5a0  /usr/share/tmw/geoip.dat
+74b9bfa22098c8a248e20870cf7f2a720d30e6fb778a93a9dfeb57ddd2b2c450  /usr/share/tmw/geosite.dat
+enabled (harus 0): 0
+symlink rc.d (harus TIDAK ADA):
+(tidak ada symlink tunnel)
+proses xray (harus TIDAK ADA):
+(tidak ada xray)
+config hasil generate (harus TIDAK ADA):
+ls: /var/etc/tunnel-multiwan/: No such file or directory
+upstream dnsmasq (harus TIDAK ADA):
+(tidak ada upstream 127.0.0.1#)
+uci show (6 baris pertama):
+tunnel-multiwan.global=global
+tunnel-multiwan.global.enabled='0'
+tunnel-multiwan.global.log_level='warning'
+tunnel-multiwan.global.dns_port='5353'
+tunnel-multiwan.global.tproxy_port='12345'
+tunnel-multiwan.global.socks_port='1080'
+PID daemon sesudah install (harus SAMA): ubusd=2852 rpcd=2859 uhttpd=2863
+(ps kosong)
+uhttpd listen 8080 sesudah install:
+grep: /proc/net/tcp: No such file or directory
+(tidak listen)
+marker-luci-post ditulis — host akan curl
+
+===== C simulasi boot dengan service OFF =====
+/etc/rc.common: /lib/functions/procd.sh: line 54: can't create /var/lock/procd_tunnel-multiwan.lock: nonexistent directory
+boot exit=1
+proses xray sesudah boot (harus TIDAK ADA):
+(tidak ada xray)
+file nft sesudah boot (harus TIDAK ADA):
+ls: /var/etc/tunnel-multiwan/tmw.nft: No such file or directory
+upstream dnsmasq sesudah boot (harus TIDAK ADA):
+(tidak ada upstream 127.0.0.1#)
+uhttpd listen 8080 sesudah boot-OFF:
+grep: /proc/net/tcp: No such file or directory
+(tidak listen)
+marker-luci-boot ditulis — host akan curl
+--- hotplug ifup wan saat OFF (harus langsung exit, tanpa reload) ---
+hotplug exit=0
+baris log sebelum=0 sesudah=0 (harus SAMA)
+
+===== D conffile bertahan saat del + install ulang =====
+marker sebelum del:
+	option log_level 'debug'
+	option conffile_marker 'apk-test-20261209'
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/packages/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/base/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/kmods/6.12.112-1-b4125196ecec75391093e1e2edeba490/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/luci/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/packages/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/routing/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/telephony/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/video/packages.adb: No such file or directory
+(1/1) Purging tunnel-multiwan (1.0.0-r4)
+  Executing tunnel-multiwan-1.0.0-r4.pre-deinstall
+OK: 77.9 MiB in 149 packages
+apk del exit=0
+conffile sesudah del:
+-rw-rw----    1 root     root          1730 Dec  9 00:34 /etc/config/tunnel-multiwan
+	option conffile_marker 'apk-test-20261209'
+MARKER MASIH ADA sesudah del
+tunnel-multiwan-geodata-1.0.0-r1 x86_64 {tunnel-multiwan-geodata} (GPL-3.0) [installed]
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/packages/packages.adb: unexpected end of file
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/base/packages.adb: unexpected end of file
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/kmods/6.12.112-1-b4125196ecec75391093e1e2edeba490/packages.adb: unexpected end of file
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/luci/packages.adb: unexpected end of file
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/packages/packages.adb: unexpected end of file
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/routing/packages.adb: unexpected end of file
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/telephony/packages.adb: unexpected end of file
+ERROR: wget: exited with error 4
+WARNING: updating and opening https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/video/packages.adb: unexpected end of file
+(1/1) Installing tunnel-multiwan (1.0.0-r4)
+  Installing file to etc/config/tunnel-multiwan.apk-new
+  Executing tunnel-multiwan-1.0.0-r4.post-install
+OK: 78.0 MiB in 150 packages
+apk add ulang exit=0
+conffile sesudah install ulang:
+	option log_level 'debug'
+	option conffile_marker 'apk-test-20261209'
+enabled sesudah install ulang (harus 0): 0
+
+===== E ON dengan node valid — config generate + xray -test =====
+/etc/rc.common: /lib/functions/procd.sh: line 54: can't create /var/lock/procd_tunnel-multiwan.lock: nonexistent directory
+--- /etc/init.d/tunnel-multiwan start (node n1 valid) ---
+/etc/rc.common: /lib/functions/procd.sh: line 54: can't create /var/lock/procd_tunnel-multiwan.lock: nonexistent directory
+start exit=1
+config hasil generate (harus ADA):
+ls: /var/etc/tunnel-multiwan/config.json: No such file or directory
+proxy outbound (harus ADA vless):
+--- /etc/init.d/tunnel-multiwan test ---
+/etc/rc.common: /lib/functions/procd.sh: line 54: can't create /var/lock/procd_tunnel-multiwan.lock: nonexistent directory
+init test exit=0
+--- stop ---
+/etc/rc.common: /lib/functions/procd.sh: line 54: can't create /var/lock/procd_tunnel-multiwan.lock: nonexistent directory
+stop exit=1
+proses xray sesudah stop (harus TIDAK ADA):
+(tidak ada xray)
+enabled dikembalikan 0
+
+===== cleanup daemon =====
+SELESAI DRIVER APK
