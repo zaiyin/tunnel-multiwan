@@ -1,0 +1,31 @@
+
+===== E-ulang ON dengan node valid (n1 + wan3 sudah enabled=1 dari run sebelumnya) =====
+tunnel-multiwan.global.enabled='0'
+tunnel-multiwan.n1.enabled='1'
+tunnel-multiwan.wan3.enabled='1'
+enable exit=0
+K10tunnel-multiwan
+S99tunnel-multiwan
+--- start ---
+Failed to connect to ubus
+start exit=0 (gagal di ubus procd = diharapkan di chroot)
+config hasil generate (harus ADA):
+-rw-rw----    1 root     root          4185 Dec  9 00:35 /var/etc/tunnel-multiwan/config.json
+proxy outbound vless (harus ADA):
+proxy-n1-wan3
+geodata di config (harus /usr/share/tmw):
+null
+null
+null
+--- init test (exit code asli, tanpa pipe) ---
+init test exit=0
+2026/12/09 00:35:16.280150 [Debug] common/geodata: geodata mph domain matcher cache MISS for 1 rules
+Configuration OK.
+OK: config valid (/tmp/tmw-test.LoGdPh.json)
+--- stop ---
+Failed to connect to ubus
+stop exit=0
+proses xray sesudah stop (harus TIDAK ADA):
+(tidak ada xray)
+enabled dikembalikan 0
+SELESAI DRIVER APK-E
