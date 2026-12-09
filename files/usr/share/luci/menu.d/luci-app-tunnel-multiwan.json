@@ -1,0 +1,57 @@
+{
+	"admin/services/tunnel-multiwan": {
+		"action": {
+			"type": "firstchild"
+		},
+		"order": 10,
+		"title": "Tunnel MultiWAN"
+	},
+	"admin/services/tunnel-multiwan/status": {
+		"action": {
+			"path": "tunnel-multiwan/status",
+			"type": "view"
+		},
+		"order": 10,
+		"title": "Status"
+	},
+	"admin/services/tunnel-multiwan/nodes": {
+		"action": {
+			"path": "tunnel-multiwan/nodes",
+			"type": "view"
+		},
+		"order": 20,
+		"title": "Node"
+	},
+	"admin/services/tunnel-multiwan/wan": {
+		"action": {
+			"path": "tunnel-multiwan/wan",
+			"type": "view"
+		},
+		"order": 30,
+		"title": "WAN & Load Balance"
+	},
+	"admin/services/tunnel-multiwan/rules": {
+		"action": {
+			"path": "tunnel-multiwan/rules",
+			"type": "view"
+		},
+		"order": 40,
+		"title": "Rules"
+	},
+	"admin/services/tunnel-multiwan/dns": {
+		"action": {
+			"path": "tunnel-multiwan/dns",
+			"type": "view"
+		},
+		"order": 50,
+		"title": "DNS"
+	},
+	"admin/services/tunnel-multiwan/settings": {
+		"action": {
+			"path": "tunnel-multiwan/settings",
+			"type": "view"
+		},
+		"order": 60,
+		"title": "Settings & Log"
+	}
+}
