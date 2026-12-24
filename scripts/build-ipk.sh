@@ -29,7 +29,7 @@ set -e
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VER=1.0.0
-REL=4
+REL=37
 GEO_REL=1
 ARCH=x86_64
 TMP="$(mktemp -d /tmp/tmw-build-ipk.XXXXXX)"
