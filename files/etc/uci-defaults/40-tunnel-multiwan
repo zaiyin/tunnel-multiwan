@@ -1,0 +1,13 @@
+#!/bin/sh
+# Daftarkan ucitrack: Save & Apply di LuCI harus me-reload service
+# supaya config Xray di-generate ulang (2026-12-22: apply UI tidak
+# me-regenerate config, rule baru tidak jalan sampai restart manual).
+# reload_service = stop+start; start_service menolak jalan bila
+# global.enabled=0, jadi keadaan OFF tetap OFF.
+uci -q batch <<'EOF'
+delete ucitrack.@tunnel-multiwan[-1]
+add ucitrack tunnel-multiwan
+set ucitrack.@tunnel-multiwan[-1].init=tunnel-multiwan
+commit ucitrack
+EOF
+exit 0

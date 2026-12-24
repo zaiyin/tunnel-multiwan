@@ -68,7 +68,8 @@ config global 'global'
                                   # mengaktifkan apa pun; user menyalakan manual
                                   # setelah mengisi node (LuCI Settings -> Aktif)
   option log_level 'warning'      # debug|info|warning|error|none
-  option dns_port '5353'          # inbound DNS Xray (127.0.0.1)
+  # dns_port (5353) DIHAPUS sejak 1.0.0-11 — DNS LAN lewat
+  # https-dns-proxy 127.0.0.1:5053/:5054 (tetap).
   option tproxy_port '12345'      # inbound dokodemo-door TPROXY
   option socks_port '1080'        # inbound socks 127.0.0.1 (untuk tes)
   option lan_iface 'br-lan'       # interface LAN yang di-TPROXY
@@ -100,6 +101,26 @@ config node 'n1'                  # section bernama, stabil untuk referensi
   option ws_host ''
   option grpc_service ''          # grpc
   option alterid '0'              # vmess (legacy)
+  # --- baru v1.0.0-8 (menu Node ala PassWall2; semua opsional, kosong =
+  #     tidak dipakai — node lama tetap terbaca) ---
+  option security 'auto'          # vmess: auto|aes-128-gcm|chacha20-poly1305
+  # Xray 26 MENGHAPUS allowInsecure (config yang memuatnya ditolak
+  # xray -test); penggantinya pin SHA256 + verifikasi berdasarkan nama:
+  option pinned_peer_cert_sha256 ''  # tls: pin SHA256 (hex 64 kar, dipisah koma)
+  option verify_peer_cert_by_name '' # tls: nama verifikasi (dipisah koma)
+  option fingerprint 'chrome'     # tls: chrome|firefox|safari|ios|random|randomized
+  option utls '1'                 # tls: 1 = fingerprint via uTLS
+  option reality '0'              # tls: 1 = REALITY (ganti security tls)
+  option reality_publicKey ''     # reality: public key server (base64)
+  option reality_shortId ''       # reality: shortId hex
+  option reality_spiderX ''       # reality: spiderX
+  option ws_heartbeatPeriod ''    # ws: heartbeat detik (angka)
+  option httpupgrade_host ''      # httpupgrade (fallback: ws_host)
+  option httpupgrade_path ''      # httpupgrade (fallback: ws_path)
+  option mux '0'                  # 1 = Mux aktif
+  option mux_concurrency '8'      # mux
+  option mux_xudpConcurrency '8'  # mux
+  option mux_xudpProxyUDP443 'reject'  # mux: reject|allow|skip
 
 config wan 'wan'                  # nama section = nama network interface logis
   option enabled '1'
@@ -136,15 +157,14 @@ config dns 'dns'
 ## Pemetaan ke config Xray (yang digenerate gen-config.sh)
 - `log.loglevel` dari global.log_level.
 - `dns`: servers = DoH (hostname, dipin di `hosts` ke IP agar tanpa bootstrap DNS),
-  `queryStrategy: UseIPv4`. Modul DNS dipakai untuk resolusi internal Xray
+  `queryStrategy: UseIPv4`. Modul DNS dipakai HANYA untuk resolusi internal Xray
   (nama node, target tunnel); query DoH-nya mengikuti routing rules (lewat tunnel).
-  Xray 26 TIDAK punya inbound `dns` — DNS LAN TIDAK lewat modul ini (lihat inbounds).
+  Xray 26 TIDAK punya inbound `dns` — DNS LAN TIDAK lewat modul ini (sejak
+  1.0.0-11 DNS LAN lewat https-dns-proxy :5053/:5054, lihat tmw-lib.sh).
 - `inbounds`:
-  - `dns1`/`dns2`: protocol `tunnel`, port dns_port dan dns_port+1 (5353/5354),
-    settings address = IP server DoH pertama/kedua, port 53, followRedirect true,
-    allowedNetwork tcp,udp. Meneruskan query DNS mentah dari dnsmasq / redirect
-    port 53 ke server DoH lewat routing (lb-pool → tunnel). Query terenkripsi di
-    dalam tunnel VLESS, tidak bocor ke ISP.
+  - (dihapus 1.0.0-11) `dns1`/`dns2` (dokodemo-door 5353/5354) + outbound
+    `dns-out` (v1.0.0-10): gagal melayani query klien di router — diganti
+    https-dns-proxy.
   - `tproxy-in`: protocol `tunnel` (nama baru dokodemo-door), port tproxy_port,
     settings followRedirect true, allowedNetwork tcp,udp,
     sniffing enabled + destOverride http,tls,quic,
@@ -198,22 +218,38 @@ config dns 'dns'
       `ip6 daddr ff00::/8`, serta alamat IP LAN router sendiri
       (`ip daddr <lan-ip>` / `ip6 daddr <lan-ip6>`, dari `ip addr show
       dev <lan_iface>`).
-    - lewati TPROXY untuk port DNS Xray (5353/5354) yang sudah di-redirect
+    - lewati TPROXY untuk port https-dns-proxy (5053/5054) yang sudah di-redirect
     - `iifname <lan> meta l4proto {tcp, udp} tproxy ip to :<tproxy_port>` (+ ip6).
       TPROXY dibatasi `meta l4proto tcp/udp` — tanpa filter ini, ICMP/
       ICMPv6 (ping, ND) dan multicast ikut masuk tunnel dan hilang.
-  - `inet tmw-nat` (type nat, hook prerouting priority -200) — khusus DNS:
-    - `iifname <lan> udp dport 53` → redirect to :5353 (jika redirect_lan53=1)
+  - `inet tmw-nat` (type nat, hook prerouting priority -199) — khusus DNS:
+    - `iifname <lan> udp dport 53` → redirect to :5053 (jika redirect_lan53=1)
       atau drop (jika block_port53=1 dan redirect=0); sama untuk tcp dport 53
       dan untuk IPv6.
   - `redirect` HANYA valid di chain nat — menaruhnya di chain filter membuat
     `nft -c -f` gagal dan service tidak bisa start (bug yang diperbaiki
     2026-12-07). Validasi dengan `nft -c -f` sebelum apply.
-- dnsmasq: wrapper menambah `server=127.0.0.1#<dns_port>` dan
-  `server=127.0.0.1#<dns_port+1>` ke `dhcp.@dnsmasq[0].server` (uci add_list)
-  HANYA setelah Xray sehat, hapus saat stop/cleanup, lalu
-  `/etc/init.d/dnsmasq reload`.
-  DNS LAN → dnsmasq → inbound tunnel Xray (5353/5354) → IP server DoH lewat lb-pool.
+  - Chain nat WAJIB priority > -200 (kernel menolak -200). Dipakai -199:
+    terendah yang valid, tetap sebelum filter -150 dan dstnat fw4 -100
+    (diperbaiki 2026-12-09, v1.0.0-6).
+  - Lookup device/gateway WAN (cara PassWall2): `setup-net.sh` dan
+    `tmw-status.sh` TIDAK lagi memakai `network_get_device/gateway` dengan
+    nama section UCI (`wan`), karena nama itu belum tentu sama dengan nama
+    network interface di `/etc/config/network` (di router ini modem =
+    `SKT`, `ifstatus wan` = "not found") sehingga lookup selalu kosong dan
+    tabel routing per-WAN tidak pernah dibuat. Sebagai gantinya dipakai nama
+    device dari field UCI `interface` (misal `wwan0`) dan gateway diambil
+    dari tabel main (`ip route show dev <dev>`); lookup network lama tetap
+    sebagai fallback bila field kosong (diperbaiki 2026-12-09, v1.0.0-7).
+- dnsmasq: wrapper menambah `server=127.0.0.1#5053` dan
+  `server=127.0.0.1#5054` (https-dns-proxy) ke `dhcp.@dnsmasq[0].server`
+  (uci add_list) HANYA setelah Xray + https-dns-proxy sehat, hapus saat
+  stop/cleanup, lalu `/etc/init.d/dnsmasq reload`.
+  DNS LAN (sejak 1.0.0-11) → dnsmasq → https-dns-proxy 127.0.0.1:5053/:5054
+  → DoH HTTPS via SOCKS Xray 1080 → tunnel VLESS. https-dns-proxy
+  dikonfigurasi tmw tiap start (tmw_hdp_setup) dan dijalankan
+  tmw-run.sh (tmw_hdp_start/stop); fail-safe: bila Xray mati, proxy
+  dihentikan + upstream dnsmasq dihapus (DNS kembali direct).
 - Hotplug iface: saat WAN ifup/ifdown, reload service — TAPI hanya bila
   service aktif dan jalan (cek `global.enabled=1` + pidfile hidup; sejak
   1.0.0-4). Sebelumnya reload jalan di tiap ifup/ifdown termasuk saat
@@ -225,15 +261,151 @@ config dns 'dns'
 - Status: status service (jalan/berhenti, versi xray, uptime), daftar WAN + mode,
   jumlah node/rules, status DNS (upstream DoH, blokir 53 aktif), tombol Start/Stop/Restart.
   Data via `fs.exec('/usr/libexec/tunnel-multiwan/tmw-status.sh')`.
-- Node (Nodes): GridSection nodes — tambah/edit/hapus, kolom nama/protokol/address/port/
+- Node: GridSection nodes — tambah/edit/hapus, kolom nama/protokol/address/port/
   aktif; tombol import subscription (URL, fetch daftar node, tambah yang baru).
+  Form bersyarat ala PassWall2 (sejak 1.0.0-8) — UUID hanya bila
+  protokol VLESS/VMess, password hanya bila Trojan/Shadowsocks, field TLS
+  (SNI Domain, ALPN, pinned cert, verify-by-name, fingerprint, uTLS,
+  REALITY) hanya bila TLS aktif, field WS hanya bila transport WS, dst.
+  `depends()` ganda = OR; `depends({a:.., b:..})` = AND (terverifikasi
+  dari form.js LuCI master, 2026-12-09). Field baru v1.0.0-8: security +
+  alterid (VMess), pinned_peer_cert_sha256, verify_peer_cert_by_name,
+  fingerprint, utls, reality + publicKey/shortId/spiderX,
+  ws_heartbeatPeriod, httpupgrade_host/path, mux + concurrency/
+  xudpConcurrency/xudpProxyUDP443. "Allow Insecure" ala PassWall2 SENGAJA
+  tidak diadopsi: Xray 26 menghapus allowInsecure (xray -test menolak
+  config yang memuatnya); penggantinya pin SHA256 + verify-by-name di
+  atas. Field PassWall2 lain yang SENGAJA tidak diadopsi: plugin
+  Shadowsocks (Xray outbound SS tidak mendukung plugin),
+  fragmentasi paket (Xray tidak punya; itu fitur sing-box), protokol baru
+  (hysteria2/tuic/wireguard — di luar spek Xray-only), TCP header guise,
+  gRPC multiMode, WS early-data, ECH.
+  Guard validasi (v1.0.0-8, ditemukan saat tes chroot Xray 26.11.9) —
+  satu node cacat membuat SELURUH config ditolak xray -test, jadi
+  gen-config.sh MELEWATI node cacat dengan peringatan, bukan membiarkan
+  service gagal start: (1) VLESS/Trojan TANPA TLS ke alamat publik
+  dilarang Xray 26 ("without TLS ... is prohibited unless the server
+  address is a private IP or domain") — diizinkan hanya ke IP privat/
+  loopback/link-local (10/8, 172.16/12, 192.168/16, 169.254/16, 127/8,
+  ::1, fc00::/7, fe80::/10) atau `localhost`; VMess/SS tanpa TLS tidak
+  kena larangan ini. (2) Method SS 2022-blake3 butuh kunci base64
+  panjang persis (16 byte aes-128, 32 byte aes-256/chacha20) — kunci
+  tidak valid ditolak Xray 26 ("invalid key: bad key"). (3) REALITY
+  tanpa publicKey ditolak Xray 26 ("empty password") — node dilewati
+  dengan peringatan (bukan gagal start).
+  Import subscription membaca fingerprint/REALITY (1.0.0-9) — menutup
+  kesenjangan 1.0.0-8: `import-sub.sh` kini parse `fp`, `security=reality`
+  (→ tls=1 + reality=1), `pbk`, `sid`, `spiderX` dari link VLESS, dan
+  `fp` dari Trojan/VMess. Sebelumnya node REALITY hasil import mendapat
+  tls=0/reality=0 (VLESS polos → ditolak Xray 26 ke alamat publik, atau
+  dilewati guard). Terverifikasi host 2026-12-09 dengan subscription
+  asli user (`/tmp/sub1-20261209.txt`: 33 dari 40 link VLESS adalah
+  REALITY): import 3 link uji — kedua kandidat REALITY + kandidat TLS —
+  masuk dengan field benar (tls/reality/flow/sni/pbk/sid/fingerprint).
+  DNS LAN lewat DoH HTTPS (1.0.0-10) — perbaikan akar masalah
+  DNS_PROBE_POSSIBLE di router 2026-12-09: inbound dns1/dns2
+  (dokodemo-door 5353/5354) sebelumnya meneruskan query mentah ke
+  8.8.8.8:53/1.1.1.1:53 (plain DNS port 53) yang DIBLOKIR lewat tunnel
+  (nslookup 5353+5354 timeout, sementara HTTPS/443 jalan — DoH Google
+  /resolve via SOCKS mengembalikan jawaban). Sejak 1.0.0-10, gen-config
+  menambah outbound `dns-out` (protocol `dns`) + rule routing paling atas
+  (inboundTag dns1/dns2 → dns-out): query LAN di-resolve modul DNS Xray
+  lewat DoH HTTPS (dns.google / cloudflare-dns.com, port 443, lewat
+  tunnel via rule DoH). Inbound dokodemo-door tidak berubah (address/port
+  tetap ada, diabaikan dns-out).
+  DNS LAN via https-dns-proxy (1.0.0-11) — PENGGANTI 1.0.0-10. v1.0.0-10
+  GAGAL di router asli 2026-12-09 18:43-18:50 WIB: config aktif (dns-out
+  + rule dns1/dns2), log menunjukkan query "accepted [dns1 -> dns-out]",
+  TAPI dns_test tetap resolve_ok=false; modul DNS hanya mengeluarkan SATU
+  request DoH (internal/bootstrap, tag xray.system, sesaat setelah
+  restart) dan TIDAK ADA DoH untuk query klien berikutnya, tanpa error
+  apa pun. Di VM mekanisme yang sama TERBUKTI jalan (5 eksperimen:
+  dokodemo-door -> dns-out selalu me-trigger DoH tiap query), jadi
+  penyebabnya spesifik-router dan tidak bisa direproduksi dari VM.
+  Sumber Xray 26.11.9 (proxy/dns/dns.go) menunjukkan jalur dns-out punya
+  mode gagal DIAM: parse query gagal -> drop tanpa log; LookupIP gagal
+  (bukan ErrEmptyResponse) -> tidak ada jawaban tanpa error; semua error
+  DNS di level Info (tak terlihat di loglevel warning). Kesimpulan:
+  dns-out untuk query klien tidak layak dipertahankan — diganti, bukan
+  di-tweak. Mekanisme baru: https-dns-proxy (paket OpenWrt resmi,
+  dependensi paket ini, tersedia di feed 25.12.6 x86_64 versi
+  2026.05.06-r1) mendengarkan 127.0.0.1:5053 (doh) + :5054 (doh2),
+  menerjemahkan DNS -> DoH, dan DoH-nya dilewatkan SOCKS Xray
+  127.0.0.1:1080 (UCI proxy_server -> flag binary "-t
+  socks5://127.0.0.1:1080", terverifikasi dari init script paket) ->
+  tunnel VLESS. Transport ini TERBUKTI di router (SOCKS ke api.ipify.org
+  = IP server VLESS 38.145.220.193; Google /resolve via SOCKS menjawab).
+  tmw menulis /etc/config/https-dns-proxy tiap start (tmw_hdp_setup di
+  tmw-lib.sh; global di `config main 'config'`: proxy_server socks5,
+  force_dns 0, notrack_dns 0, dnsmasq_config_update '' (tmw yang mengatur
+  dnsmasq), heartbeat off, force_ip_family ipv4; TEPAT 2 section instance
+  dari dns.doh/dns.doh2 + bootstrap IP yang sama dengan doh_map
+  gen-config.sh; tmw_hdp_setup memverifikasi hitungan section setelah
+  menulis). tmw-run.sh: setelah Xray sehat + nft, tmw_hdp_start
+  (bersihkan proses https-dns-proxy lama dulu, tunggu 5053/5054 menjawab,
+  maks 15 dtk; gagal -> batalkan start) lalu tmw_dnsmasq_add_upstream
+  (5053/5054; del juga menghapus sisa 5353/5354 v1.0.0-10); cleanup/stop
+  menghentikan https-dns-proxy. gen-config.sh: dns-out + inbound
+  dns1/dns2 + rule 0 DIHAPUS; objek "dns" TETAP ADA hanya untuk resolusi
+  INTERNAL Xray (terbukti jalan). setup-net.sh: redirect/bypass DNS ke
+  5053/5054. dns_test: cek 5053. Opsi UCI dns_port (5353) + field
+  LuCI-nya dihapus. Batasan: BINARY https-dns-proxy tidak dijalankan di
+  VM ini (tidak diekstrak/dijalankan); init script + config default
+  paket 2026.05.06-r1 DIBACA sebagai teks dari .apk resmi
+  downloads.openwrt.org saat 1.0.0-12 (itu yang membuktikan semantik
+  section di atas). Bukti mekanisme lain: transport SOCKS/DoH yang
+  terbukti di router. Verifikasi akhir tetap di router asli (dns_test
+  resolve_ok=true + browsing HP).
+  Port conflict 5053 (1.0.0-12) — PENGGANTI config https-dns-proxy
+  1.0.0-11. v1.0.0-11 GAGAL di router asli 2026-12-09 19:28-19:42 WIB:
+  install OK (r11 + https-dns-proxy terinstall), nft_ok + dnsmasq_ok
+  true, TAPI dns_test tetap resolve_ok=false; logread berulang
+  "Error binding on 127.0.0.1:5053 UDP: Address in use (98)", status
+  https-dns-proxy "running (2/3)", tmw-run.sh "ERROR: https-dns-proxy
+  tidak sehat dalam 15 dtk - membatalkan start" + fail-safe; kill semua
+  proses + restart TIDAK menyembuhkan (konflik berulang). Akar masalah
+  (TERVERIFIKASI dari init script + config default paket
+  https-dns-proxy 2026.05.06-r1, dibaca sebagai teks dari .apk resmi):
+  (1) init script menjalankan SATU instance per section
+  `config https-dns-proxy` (config_foreach start_instance) dan
+  listen_port default = counter otomatis mulai 5053; tmw v11 menulis
+  TIGA section bertipe itu — section "global" (tanpa listen_port /
+  resolver_url) merebut 5053 duluan, instance Google (5053) gagal bind;
+  (2) SEMUA opsi global hanya dibaca dari section bernama 'config'
+  (`config main 'config'`; load_package_config: config_get ... 'config'
+  ...) — tmw v11 tidak menulis section itu, jadi global jatuh ke
+  default paket: proxy_server KOSONG (instance Cloudflare :5054 DoH
+  langsung tanpa SOCKS/tunnel), force_dns=1, notrack_dns=1,
+  dnsmasq_config_update='*', heartbeat default. Perbaikan 1.0.0-12:
+  global HANYA di `config main 'config'` + TEPAT 2 section instance
+  (5053 Google, 5054 Cloudflare), persis layout config default paket;
+  tmw_hdp_setup memverifikasi hitungan section; tmw_hdp_start/stop
+  membunuh proses https-dns-proxy lama dulu (stop via init + killall,
+  tunggu port bebas maks ~5 dtk) supaya instance config default yang
+  start saat boot/install tidak bisa menahan port.
+  Perintah `dns-test` (1.0.0-10) — EXTRA_COMMANDS berisi `dns_test` tapi
+  help menampilkan `dns-test`; rc.common mencocokkan EXTRA_COMMANDS
+  secara harfiah dan memanggil `$action` harfiah sebagai nama fungsi
+  (nama fungsi tidak boleh berisi strip), jadi `dns-test` selalu
+  menampilkan Syntax help. Perbaikan: init script menormalisasi
+  `[ "$action" = "dns-test" ] && action="dns_test"` SEBELUM dispatch
+  (init script di-source rc.common sebelum dispatch), jadi `dns-test`
+  dan `dns_test` sama-sama jalan. EXTRA_COMMANDS="dns-test" saja TIDAK
+  cukup (list_contains lolos tapi pemanggilan fungsi gagal exit 127) —
+  terverifikasi di dash + simulasi dispatch rc.common 25.12.6.
+  Auto-assign import (1.0.0-10) — `import-sub.sh` mengaitkan node
+  pertama yang baru ditambahkan ke WAN yang referensi node-nya kosong
+  atau menunjuk section yang tidak ada (WAN yang sudah menunjuk node
+  valid TIDAK diubah); memperbaiki kegagalan 2026-12-09 (WAN 'n1' vs
+  node 'node1', outbound VPN tidak terbentuk). Log ke stderr.
 - WAN & Load Balance: GridSection wans — interface, mode (direct/vpn/dual), node,
   masuk pool LB (checkbox); bagian pool: daftar WAN di pool + keterangan bagi rata.
 - Rules: GridSection rules — nama, tipe match, target; tombol Naik/Turun (panggil
   uci-move.sh), tambah/edit/hapus. Urutan di UCI = urutan evaluasi.
 - DNS: form dns — upstream DoH 1 & 2, toggle blokir 53, toggle redirect LAN 53,
-  tombol "Periksa DNS" (jalankan tes: aturan nft ada, upstream dnsmasq = Xray,
-  resolusi contoh via 127.0.0.1#5353, tampilkan resolver yang terdeteksi).
+  tombol "Periksa DNS" (jalankan tes: aturan nft ada, upstream dnsmasq =
+  https-dns-proxy, resolusi contoh via 127.0.0.1#5053, tampilkan resolver
+  yang terdeteksi).
 - Settings & Log: global (enabled, log level, port-port), tombol Apply;
   log viewer (tail /var/log/tunnel-multiwan.log + logread).
 - Menu: `/usr/share/luci/menu.d/luci-app-tunnel-multiwan.json`,
@@ -295,6 +467,9 @@ config dns 'dns'
    Mekanisme tunnel ini terverifikasi live (TCP echo lewat inbound tunnel).
    (Awalnya memakai protokol `tunnel`; sejak verifikasi split diganti
    `dokodemo-door` karena `tunnel` tidak ada di Xray 25.1.30 — lihat koreksi 16.)
+   CATATAN 2026-12-09: jalur 5353/5354 (lalu dns-out v1.0.0-10) GAGAL
+   melayani DNS LAN di router asli — sejak v1.0.0-11 DNS LAN lewat
+   https-dns-proxy :5053/:5054 (lihat catatan v1.0.0-11 di atas).
 2. **Balancer `roundRobin`** (bukan `random`): `random` hanya acak, tidak dijamin
    rata; `roundRobin` bergiliran per koneksi → bagi rata sesuai spek.
    Catatan: koneksi panjang (satu download besar) tetap di satu WAN.

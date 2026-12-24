@@ -9,10 +9,14 @@
 
 config global 'global'
 	option enabled '0'
+	# Health-check LB opsional (1.0.0-35), default OFF: WAN mati diabaikan.
+	option lb_healthcheck '0'
+	# Fallback node otomatis tanpa restart (1.0.0-36), default OFF.
+	option node_fallback '0'
 	option log_level 'warning'
-	# dns_port: port pertama DNS (5353); port kedua = dns_port+1 (5354).
-	# Keduanya inbound "tunnel" Xray yang meneruskan query DNS ke IP server DoH.
-	option dns_port '5353'
+	# DNS LAN (sejak 1.0.0-11): https-dns-proxy 127.0.0.1:5053 (doh) dan
+	# :5054 (doh2); DoH-nya lewat SOCKS Xray -> tunnel VLESS. Opsi
+	# dns_port lama (5353, inbound Xray) sudah tidak dipakai.
 	option tproxy_port '12345'
 	option socks_port '1080'
 	option lan_iface 'br-lan'
@@ -101,3 +105,6 @@ config dns 'dns'
 	option doh2 'https://cloudflare-dns.com/dns-query'
 	option block_port53 '1'
 	option redirect_lan53 '1'
+	# Blokir DoH Google (8.8.8.8/8.8.4.4:443 + dns.google) dan DoT
+	# (port 853) dari klien LAN; upstream router sendiri tidak kena.
+	option block_doh_dot '1'

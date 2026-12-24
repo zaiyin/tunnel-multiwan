@@ -17,13 +17,19 @@
 #      Xray sudah listen). Bila tidak sehat -> bunuh Xray, keluar non-zero
 #      TANPA menerapkan apa pun (router tetap direct);
 #   3. bila sehat: setup-net.sh up (nft TPROXY + routing per-WAN) +
-#      upstream dnsmasq ke Xray;
+#      https-dns-proxy (DoH lewat SOCKS Xray; tmw_hdp_start, maks 15 dtk)
+#      + upstream dnsmasq ke https-dns-proxy (127.0.0.1:5053/:5054).
+#      Bila https-dns-proxy tidak sehat -> batalkan start (bunuh Xray,
+#      bersihkan), jangan arahkan dnsmasq ke proxy yang mati;
 #   4. tunggu Xray mati (wait); saat Xray mati (crash/kill) -> bersihkan
-#      OTOMATIS (setup-net.sh down + hapus upstream dnsmasq) lalu keluar,
-#      sehingga trafik LAN + DNS kembali direct. procd me-respawn wrapper
-#      (maks 5x/3600 dtk); bila procd berhenti pun, router tetap dalam
-#      keadaan direct (aman).
+#      OTOMATIS (setup-net.sh down + stop https-dns-proxy + hapus upstream
+#      dnsmasq) lalu keluar, sehingga trafik LAN + DNS kembali direct.
+#      procd me-respawn wrapper (maks 5x/3600 dtk); bila procd berhenti
+#      pun, router tetap dalam keadaan direct (aman).
 #   5. trap TERM/INT (stop via procd): bunuh Xray, bersihkan, keluar.
+# DNS (sejak 1.0.0-11): Xray TIDAK lagi melayani DNS (dns-out + inbound
+# 5353/5354 dihapus — gagal di router). Jalur DNS: dnsmasq ->
+# https-dns-proxy :5053/:5054 -> DoH via SOCKS 1080 -> tunnel VLESS.
 #
 # Pemakaian: tmw-run.sh [config.json]
 #   Default config: /var/etc/tunnel-multiwan/config.json.
@@ -57,8 +63,9 @@ CLEANED=0
 cleanup() {
 	[ "$CLEANED" = 1 ] && return 0
 	CLEANED=1
-	log "fail-safe: membersihkan aturan nft + upstream dnsmasq (trafik kembali direct)"
+	log "fail-safe: membersihkan aturan nft + https-dns-proxy + upstream dnsmasq (trafik kembali direct)"
 	"$LIBEXEC/setup-net.sh" down >>"$LOGFILE" 2>&1
+	tmw_hdp_stop
 	tmw_dnsmasq_del_upstream
 	rm -f "$XRAY_PIDFILE"
 	return 0
@@ -154,8 +161,17 @@ if ! "$LIBEXEC/setup-net.sh" up >>"$LOGFILE" 2>&1; then
 	cleanup
 	exit 1
 fi
+# DNS via https-dns-proxy (DoH lewat SOCKS Xray) — HANYA setelah Xray
+# sehat + nft diterapkan. Bila proxy DNS tidak sehat, batalkan start
+# (jangan arahkan dnsmasq ke proxy mati).
+if ! tmw_hdp_start >>"$LOGFILE" 2>&1; then
+	log "ERROR: https-dns-proxy gagal start/sehat — membatalkan start, membersihkan"
+	kill_wait "$XRAY_PID"
+	cleanup
+	exit 1
+fi
 tmw_dnsmasq_add_upstream
-log "jaringan diterapkan (nft TPROXY + upstream dnsmasq ke Xray)"
+log "jaringan diterapkan (nft TPROXY + https-dns-proxy + upstream dnsmasq ke 127.0.0.1:5053/:5054)"
 
 # --- 4) tunggu Xray mati, lalu bersihkan otomatis ---
 wait "$XRAY_PID"

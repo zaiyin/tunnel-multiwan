@@ -3,6 +3,14 @@
 # Pemakaian: import-sub.sh <URL-atau-path-file>
 # Output JSON ke stdout: {"added":N,"skipped":N,"errors":[...]}
 # Mendukung: vless://, vmess://, trojan://, ss:// ; isi polos atau base64.
+# Sejak 1.0.0-9: VLESS membaca juga fingerprint (fp), REALITY
+# (security=reality -> tls=1 + reality=1, pbk, sid, spiderX) — sebelumnya
+# node REALITY hasil import mendapat tls=0/reality=0 (VLESS polos, ditolak
+# Xray 26 ke alamat publik); Trojan/VMess membaca fp bila ada di link.
+# Sejak 1.0.0-10: auto-assign — node pertama yang baru ditambahkan otomatis
+# dikaitkan ke WAN yang referensi node-nya kosong/tidak ada (WAN yang sudah
+# menunjuk node valid tidak diubah); memperbaiki kegagalan 2026-12-09 (WAN
+# 'n1' vs node 'node1', outbound VPN tidak terbentuk).
 # Butuh: uci, jq, wget (uclient-fetch), base64.
 
 [ -n "$TMW_DEBUG" ] && set -x
@@ -15,6 +23,7 @@ trap 'rm -rf "$W"' EXIT INT TERM
 : > "$W/errors.txt"
 ADDED=0
 SKIPPED=0
+FIRST_ADDED=""
 
 err() { printf '%s\n' "$*" >> "$W/errors.txt"; }
 
@@ -99,9 +108,12 @@ node_exists() {
 add_node() {
 	# $1=protocol, lalu pasangan key=value via stdin? — pakai argumen posisi:
 	# add_node <proto> <name> <address> <port> <uuid> <password> <method> <flow> <tls> <transport> <sni> <alpn> <ws_path> <ws_host> <grpc>
+	#          <fingerprint> <reality 0/1> <reality_publicKey> <reality_shortId> <reality_spiderX>
 	local proto="$1" name="$2" addr="$3" port="$4" uuid="$5" password="$6" method="$7" flow="$8" tls="$9" transport="${10}" sni="${11}" alpn="${12}" ws_path="${13}" ws_host="${14}" grpc="${15}"
+	local fingerprint="${16}" reality="${17}" reality_publicKey="${18}" reality_shortId="${19}" reality_spiderX="${20}"
 	local sec
 	sec="$(uci add tunnel-multiwan node 2>/dev/null)" || { err "gagal menambah section node"; return 1; }
+	[ -z "$FIRST_ADDED" ] && FIRST_ADDED="$sec"
 	uci set "tunnel-multiwan.$sec.enabled=1"
 	uci set "tunnel-multiwan.$sec.name=$name"
 	uci set "tunnel-multiwan.$sec.protocol=$proto"
@@ -118,6 +130,11 @@ add_node() {
 	[ -n "$ws_path" ] && uci set "tunnel-multiwan.$sec.ws_path=$ws_path"
 	[ -n "$ws_host" ] && uci set "tunnel-multiwan.$sec.ws_host=$ws_host"
 	[ -n "$grpc" ] && uci set "tunnel-multiwan.$sec.grpc_service=$grpc"
+	[ -n "$fingerprint" ] && uci set "tunnel-multiwan.$sec.fingerprint=$fingerprint"
+	[ "$reality" = 1 ] && uci set "tunnel-multiwan.$sec.reality=1"
+	[ -n "$reality_publicKey" ] && uci set "tunnel-multiwan.$sec.reality_publicKey=$reality_publicKey"
+	[ -n "$reality_shortId" ] && uci set "tunnel-multiwan.$sec.reality_shortId=$reality_shortId"
+	[ -n "$reality_spiderX" ] && uci set "tunnel-multiwan.$sec.reality_spiderX=$reality_spiderX"
 	uci commit tunnel-multiwan 2>/dev/null
 	ADDED=$((ADDED + 1))
 	return 0
@@ -126,7 +143,7 @@ add_node() {
 # ---------- parser per skema ----------
 parse_vless() {
 	# vless://uuid@host:port?params#nama
-	local link="$1" rest uuid hostport host port query name tls flow transport sni alpn ws_path ws_host grpc
+	local link="$1" rest uuid hostport host port query name tls flow transport sni alpn ws_path ws_host grpc security fingerprint reality reality_publicKey reality_shortId reality_spiderX
 	rest="${link#vless://}"
 	name="${rest##*#}"; [ "$name" = "$rest" ] && name="" || rest="${rest%#*}"
 	name="$(urldecode "$name")"
@@ -134,7 +151,14 @@ parse_vless() {
 	uuid="${rest%%@*}"; hostport="${rest#*@}"
 	host="${hostport%%:*}"; port="${hostport##*:}"
 	[ -z "$name" ] && name="$host:$port"
-	tls=0; [ "$(qparam "$query" security)" = "tls" ] && tls=1
+	# security: tls -> TLS biasa; reality -> TLS + REALITY (butuh tls=1,
+	# kalau tidak gen-config mengabaikan reality); lainnya (none/dll) -> polos.
+	tls=0; reality=0
+	security="$(qparam "$query" security)"
+	case "$security" in
+		tls) tls=1 ;;
+		reality) tls=1; reality=1 ;;
+	esac
 	flow="$(qparam "$query" flow)"
 	transport="$(qparam "$query" type)"; [ -z "$transport" ] && transport=tcp
 	sni="$(qparam "$query" sni)"
@@ -142,13 +166,17 @@ parse_vless() {
 	ws_path="$(qparam "$query" path)"
 	ws_host="$(qparam "$query" host)"
 	grpc="$(qparam "$query" serviceName)"
+	fingerprint="$(qparam "$query" fp)"
+	reality_publicKey="$(qparam "$query" pbk)"
+	reality_shortId="$(qparam "$query" sid)"
+	reality_spiderX="$(qparam "$query" spiderX)"
 	node_exists "$host" "$port" "$uuid" && { SKIPPED=$((SKIPPED + 1)); return 0; }
-	add_node vless "$name" "$host" "$port" "$uuid" "" "" "$flow" "$tls" "$transport" "$sni" "$alpn" "$ws_path" "$ws_host" "$grpc"
+	add_node vless "$name" "$host" "$port" "$uuid" "" "" "$flow" "$tls" "$transport" "$sni" "$alpn" "$ws_path" "$ws_host" "$grpc" "$fingerprint" "$reality" "$reality_publicKey" "$reality_shortId" "$reality_spiderX"
 }
 
 parse_vmess() {
 	# vmess://base64(json)
-	local link="$1" b64 json name addr port uuid aid net tls sni path host transport
+	local link="$1" b64 json name addr port uuid aid net tls sni path host transport fingerprint
 	b64="${link#vmess://}"
 	json="$(printf '%s' "$b64" | base64 -d 2>/dev/null)" || { err "vmess: base64 tidak valid"; return 0; }
 	name="$(printf '%s' "$json" | jq -r '.ps // empty')"
@@ -161,16 +189,17 @@ parse_vmess() {
 	sni="$(printf '%s' "$json" | jq -r '.sni // empty')"
 	path="$(printf '%s' "$json" | jq -r '.path // empty')"
 	host="$(printf '%s' "$json" | jq -r '.host // empty')"
+	fingerprint="$(printf '%s' "$json" | jq -r '.fp // empty')"
 	[ -z "$name" ] && name="$addr:$port"
 	[ -n "$addr" ] && [ -n "$port" ] && [ -n "$uuid" ] || { err "vmess: field wajib kosong ($name)"; return 0; }
 	node_exists "$addr" "$port" "$uuid" && { SKIPPED=$((SKIPPED + 1)); return 0; }
 	# alterid disimpan? gen-config pakai default 0 — vmess lama jarang dipakai; abaikan aid.
-	add_node vmess "$name" "$addr" "$port" "$uuid" "" "" "" "$tls" "$net" "$sni" "" "$path" "$host" ""
+	add_node vmess "$name" "$addr" "$port" "$uuid" "" "" "" "$tls" "$net" "$sni" "" "$path" "$host" "" "$fingerprint" 0 "" "" ""
 }
 
 parse_trojan() {
 	# trojan://password@host:port?params#nama
-	local link="$1" rest pw hostport host port query name tls transport sni alpn ws_path ws_host
+	local link="$1" rest pw hostport host port query name tls transport sni alpn ws_path ws_host fingerprint
 	rest="${link#trojan://}"
 	name="${rest##*#}"; [ "$name" = "$rest" ] && name="" || rest="${rest%#*}"
 	name="$(urldecode "$name")"
@@ -184,8 +213,9 @@ parse_trojan() {
 	alpn="$(qparam "$query" alpn)"
 	ws_path="$(qparam "$query" path)"
 	ws_host="$(qparam "$query" host)"
+	fingerprint="$(qparam "$query" fp)"
 	node_exists "$host" "$port" "$pw" && { SKIPPED=$((SKIPPED + 1)); return 0; }
-	add_node trojan "$name" "$host" "$port" "" "$pw" "" "" "$tls" "$transport" "$sni" "$alpn" "$ws_path" "$ws_host" ""
+	add_node trojan "$name" "$host" "$port" "" "$pw" "" "" "$tls" "$transport" "$sni" "$alpn" "$ws_path" "$ws_host" "" "$fingerprint" 0 "" "" ""
 }
 
 parse_ss() {
@@ -213,6 +243,35 @@ parse_ss() {
 	add_node shadowsocks "$name" "$host" "$port" "" "$password" "$method" "" 0 tcp "" "" "" "" ""
 }
 
+# auto-assign (sejak 1.0.0-10): kaitkan node pertama yang baru ditambahkan
+# ke WAN yang referensi node-nya kosong atau menunjuk section yang tidak ada
+# (bukan node). Memperbaiki kegagalan 2026-12-09: WAN menunjuk 'n1' sementara
+# node hasil import bernama 'node1', sehingga outbound VPN tidak pernah
+# terbentuk dan trafik jatuh direct. WAN yang sudah menunjuk node valid
+# TIDAK diubah. Log ke stderr (stdout khusus JSON hasil import).
+# Cek keberadaan section memakai `uci get <cfg>.<sec>` 2-bagian (bentuk
+# kanonik uci asli: mengembalikan tipe section, "node" bila valid) — ini
+# benar untuk section bernama MAUPUN anonim (uci add membuat section
+# anonim cfgXXXXXX; `uci show` menampilkannya sebagai @node[N], jadi grep
+# `uci show` TIDAK bisa memetakan nama cfg ke section dan akan salah
+# menganggap referensi ke node anonim sebagai menggantung).
+auto_assign_wan() {
+	[ -n "$FIRST_ADDED" ] || return 0
+	local w node t assigned=0
+	for w in $(uci show tunnel-multiwan 2>/dev/null | grep '=wan$' | cut -d. -f2 | cut -d= -f1); do
+		node="$(uci get "tunnel-multiwan.$w.node" 2>/dev/null)"
+		t=""
+		[ -n "$node" ] && t="$(uci get "tunnel-multiwan.$node" 2>/dev/null)"
+		if [ "$t" != "node" ]; then
+			uci set "tunnel-multiwan.$w.node=$FIRST_ADDED" 2>/dev/null
+			assigned=1
+			printf 'auto-assign: WAN %s -> node %s (referensi lama "%s" kosong/tidak ada)\n' "$w" "$FIRST_ADDED" "$node" >&2
+		fi
+	done
+	[ "$assigned" = 1 ] && uci commit tunnel-multiwan 2>/dev/null
+	return 0
+}
+
 # ---------- proses tiap baris ----------
 while IFS= read -r line || [ -n "$line" ]; do
 	line="$(printf '%s' "$line" | sed -e 's/^[ \t]*//' -e 's/[ \t]*$//')"
@@ -226,6 +285,9 @@ while IFS= read -r line || [ -n "$line" ]; do
 		*) err "skema tidak didukung: $(printf '%s' "$line" | cut -c1-40)" ;;
 	esac
 done < "$W/links.txt"
+
+# auto-assign node baru ke WAN yang referensi node-nya rusak/kosong
+auto_assign_wan
 
 jq -n --argjson a "$ADDED" --argjson s "$SKIPPED" \
 	--argjson e "$(jq -R -s 'split("\n") | map(select(length > 0))' "$W/errors.txt")" \

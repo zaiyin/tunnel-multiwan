@@ -17,7 +17,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=tunnel-multiwan
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=4
+PKG_RELEASE:=37
 PKG_LICENSE:=GPL-3.0
 PKG_MAINTAINER:=Muse <muse@local>
 
@@ -35,7 +35,8 @@ define Package/tunnel-multiwan
   # dilewati dengan peringatan). build-ipk.sh menulis
   # "Recommends: tunnel-multiwan-geodata" ke control .ipk; di Makefile SDK
   # ini tidak ada variabel RECOMMENDS standar, jadi dicatat di sini saja.
-  DEPENDS:=+luci-base +uhttpd +rpcd +jq +ip-full +nftables +ca-bundle +kmod-nft-tproxy +dnsmasq +wget-ssl +xray-core
+  # https-dns-proxy (sejak 1.0.0-11): DNS LAN via DoH lewat SOCKS Xray.
+  DEPENDS:=+luci-base +uhttpd +rpcd +jq +ip-full +nftables +ca-bundle +kmod-nft-tproxy +dnsmasq +wget-ssl +xray-core +https-dns-proxy
 endef
 
 define Package/tunnel-multiwan/description

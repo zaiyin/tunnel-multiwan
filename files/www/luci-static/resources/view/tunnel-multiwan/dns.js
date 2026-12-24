@@ -15,6 +15,67 @@ return view.extend({
 
 		s = m.section(form.NamedSection, 'dns', _('Pengaturan DNS'));
 
+		/* Preset upstream (v1.0.0-22): mengisi DoH 1 dan DoH 2.
+		   '_preset' BUKAN option UCI — write() di-override kosong supaya
+		   tidak tersimpan ke config; hanya DoH 1/2 yang disimpan. */
+		o = s.option(form.ListValue, '_preset', _('Preset upstream'));
+		o.value('', _('Custom (isi manual)'));
+		o.value('cloudflare', 'Cloudflare');
+		o.value('google', 'Google');
+		o.value('quad9', 'Quad9');
+		o.default = '';
+		o.rmempty = true;
+		o.description = _('Pilih preset untuk mengisi DoH 1 dan DoH 2 di bawah, lalu Save & Apply.');
+		o.write = function() {};
+		o.onchange = function(ev, sid, value) {
+			var presets = {
+				cloudflare: ['https://cloudflare-dns.com/dns-query', 'https://dns.cloudflare.com/dns-query'],
+				google: ['https://dns.google/dns-query', 'https://dns.google.com/dns-query'],
+				quad9: ['https://dns.quad9.net/dns-query', 'https://dns10.quad9.net/dns-query']
+			};
+			var pair = presets[value];
+			if (!pair)
+				return;
+			/* Guard anti-ganda: bila handler terpanggil dua kali untuk
+			   preset yang sama (banner notifikasi ganda di v22),
+			   panggilan kedua diabaikan. */
+			if (this._lastPreset === value)
+				return;
+			this._lastPreset = value;
+			/* Isi lewat API widget LuCI — JANGAN tebak ID DOM. Cara v22
+			   (getElementById 'widget.tunnel-multiwan.dns.<opt>') SALAH:
+			   ID input sebenarnya 'widget.cbid.tunnel-multiwan.dns.<opt>'
+			   (cbid = 'cbid.<config>.<section>.<option>'); fallback
+			   querySelector('[id$=".dns.<opt>"]') malah kena frame <div>
+			   (id-nya juga berakhiran .dns.<opt> dan muncul duluan di
+			   DOM), sehingga nilai input tidak pernah berubah. Di sini:
+			   map.lookupOption -> option -> getUIElement -> widget
+			   (ui.Textfield) -> setValue + dispatch 'change' pada input,
+			   supaya data-changed/widget-change jalan dan formvalue()
+			   (yang dibaca saat Save & Apply) mengembalikan nilai baru. */
+			var self = this;
+			var filled = 0;
+			['doh', 'doh2'].forEach(function(opt, idx) {
+				var res = null;
+				try { res = self.map.lookupOption(opt, sid); } catch (e) { res = null; }
+				var optObj = res && res[0];
+				var widget = optObj ? optObj.getUIElement(sid) : null;
+				if (widget && typeof widget.setValue === 'function') {
+					widget.setValue(pair[idx]);
+					var input = widget.node ? widget.node.querySelector('input') : null;
+					if (input)
+						input.dispatchEvent(new Event('change', { bubbles: true }));
+					filled++;
+				}
+			});
+			if (filled === 2)
+				ui.addNotification(null,
+					E('p', _('DoH 1 dan DoH 2 diisi dari preset %s. Klik Save & Apply untuk menyimpan.').format(value)), 'info');
+			else
+				ui.addNotification(null,
+					E('p', _('Preset tidak dapat mengisi DoH 1/2 (widget tidak ditemukan).')), 'warning');
+		};
+
 		o = s.option(form.Value, 'doh', _('DoH 1'));
 		o.placeholder = 'https://dns.google/dns-query';
 		o.rmempty = false;

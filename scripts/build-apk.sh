@@ -1,10 +1,30 @@
 #!/bin/sh
 # build-apk.sh — rakit .apk Tunnel MultiWAN (OpenWrt 25.12, apk-tools v3)
-# dari files/ + dl/. Repack dari .ipk 1.0.0-4: ISI PAKET TIDAK BERUBAH,
-# hanya format yang diganti dari .ipk (opkg/tar) ke .apk (apk v3/ADB).
+# dari files/ + dl/. Repack dari .ipk 1.0.0-4; 1.0.0-5/1.0.0-6/1.0.0-7
+# = perbaikan setup-net.sh (hapus `ip6 udp`/`ip6 tcp` yang bukan sintaks
+# nft valid di family inet; chain nat priority -200 -> -199, kernel menolak
+# -200: "Chains of type nat must have a priority value above -200";
+# lookup device/gateway WAN cara PassWall2); 1.0.0-8 = isi 1.0.0-7 +
+# menu Node ala PassWall2 (nodes.js + gen-config.sh: field bersyarat,
+# fingerprint/allowInsecure/uTLS/REALITY/mux, security VMess); 1.0.0-9 =
+# isi 1.0.0-8 + import-sub.sh membaca fingerprint/REALITY dari link
+# (fp, security=reality -> tls=1 + reality=1, pbk, sid, spiderX).
+# 1.0.0-10 = isi 1.0.0-9 + perbaikan DNS LAN (outbound "dns" + rule
+# dns1/dns2 -> dns-out, DoH HTTPS ganti plain DNS :53 yang diblokir lewat
+# tunnel), perintah dns-test (normalisasi strip->underscore sebelum dispatch
+# rc.common), dan auto-assign import (node baru dikaitkan ke WAN yang
+# referensi node-nya kosong/tidak ada).
+# 1.0.0-11 = isi 1.0.0-10 + DNS LAN pindah ke https-dns-proxy (DoH via
+# SOCKS Xray), outbound "dns" + inbound 5353/5354 dihapus.
+# 1.0.0-12 = isi 1.0.0-11 + perbaikan config https-dns-proxy: global
+# HANYA di `config main 'config'` + tepat 2 section instance (v1.0.0-11
+# menulis global di section https-dns-proxy -> instance ke-3 mencuri
+# port 5053), + start path membunuh proses https-dns-proxy lama dulu.
+# Selain itu isi paket tidak berubah, hanya format yang diganti dari .ipk
+# (opkg/tar) ke .apk (apk v3/ADB).
 #
 # Hasil:
-#   tunnel-multiwan_1.0.0-4_x86_64.apk          — aplikasi saja (LuCI + script
+#   tunnel-multiwan_1.0.0-12_x86_64.apk         — aplikasi saja (LuCI + script
 #     + config). Depends sama seperti .ipk; Recommends tunnel-multiwan-geodata.
 #     conffile /etc/config/tunnel-multiwan (via lib/apk/packages/*.conffiles).
 #     post-install = postinst .ipk (reload rpcd/uhttpd, TANPA enable);
@@ -25,7 +45,7 @@
 # Penamaan file keluaran sengaja memakai pola .ipk lama
 # (<nama>_<ver>-<rel>_<arch>.apk) agar mudah dikenali berdampingan dengan
 # .ipk; nama+versi DI DALAM paket mengikuti konvensi apk
-# (tunnel-multiwan 1.0.0-r4, tunnel-multiwan-geodata 1.0.0-r1).
+# (tunnel-multiwan 1.0.0-r12, tunnel-multiwan-geodata 1.0.0-r1).
 #
 # Butuh: tar, gzip, sha256sum, go (>=1.23) + akses jaringan sekali untuk
 # mengunduh modul Go (di-cache di ~/go/pkg/mod sesudahnya).
@@ -33,7 +53,7 @@ set -e
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VER=1.0.0
-REL=4
+REL=37
 GEO_REL=1
 ARCH=x86_64
 TMP="$(mktemp -d /tmp/tmw-build-apk.XXXXXX)"
@@ -135,7 +155,7 @@ EOF
 (cd "$GOBUILD_DIR" && go mod tidy >/dev/null 2>&1 && go build -o "$TMP/build-apk" .) || { echo "ERROR: build Go builder gagal" >&2; exit 1; }
 echo "OK: Go builder siap"
 
-# ================= paket utama: tunnel-multiwan 1.0.0-4 =================
+# ================= paket utama: tunnel-multiwan 1.0.0-10 =================
 STAGE_MAIN="$TMP/stage-main"
 SCRIPTS_MAIN="$TMP/scripts-main"
 rm -rf "$STAGE_MAIN" "$SCRIPTS_MAIN"
@@ -167,7 +187,7 @@ write_scripts "$SCRIPTS_MAIN"
 	-url "https://github.com/XTLS/Xray-core" \
 	-maintainer "Muse <muse@local>" \
 	-desc "Tunnel MultiWAN — manajer tunnel multi-WAN ala PassWall2 berbasis Xray-core." \
-	-depends "luci-base,uhttpd,rpcd,jq,ip-full,nftables,ca-bundle,kmod-nft-tproxy,dnsmasq,wget-ssl,coreutils-base64,xray-core" \
+	-depends "luci-base,uhttpd,rpcd,jq,ip-full,nftables,ca-bundle,kmod-nft-tproxy,dnsmasq,wget-ssl,coreutils-base64,xray-core,https-dns-proxy" \
 	-recommends "tunnel-multiwan-geodata" \
 	-postinstall "$SCRIPTS_MAIN/post-install" \
 	-predeinstall "$SCRIPTS_MAIN/pre-deinstall" \

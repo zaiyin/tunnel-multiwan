@@ -37,6 +37,18 @@ return view.extend({
 		o.default = '0';
 		o.description = _('On/off service. Default OFF: nyalakan hanya setelah mengisi node di halaman Node. Posisi OFF berarti tidak ada perubahan nft/dnsmasq sama sekali; service juga menolak start bila belum ada node valid.');
 
+		/* 1.0.0-35: health-check LB opsional. Default OFF: koneksi WAN
+		   yang mati diabaikan (tetap di pool). ON: WAN mati dikeluarkan
+		   dari pool dan dimasukkan lagi setelah stabil, dengan restart
+		   service tiap perubahan status. */
+		o = s.option(form.Flag, 'lb_healthcheck', _('Health-check load balance'));
+		o.default = '0';
+		o.description = _('OFF (default): koneksi WAN yang mati diabaikan, tetap ikut pool load balance. ON: WAN yang mati dikeluarkan dari pool dan dimasukkan lagi setelah stabil; tiap perubahan status me-restart service, jadi WAN yang putus-nyambung bisa membuat internet sering mati sesaat.');
+
+		o = s.option(form.Flag, 'node_fallback', _('Node berganti otomatis bila mati'));
+		o.default = '0';
+		o.description = _('ON: Xray memprobe anggota pool dari dalam dan berpindah sendiri ke anggota hidup bila yang dipakai mati, tanpa restart service. Trafik tidak dibagi rata (dipilih yang hidup tercepat). OFF (default): round-robin bagi rata.');
+
 		o = s.option(form.ListValue, 'log_level', _('Level log'));
 		o.value('debug', 'debug');
 		o.value('info', 'info');
@@ -45,14 +57,16 @@ return view.extend({
 		o.value('none', 'none');
 		o.default = 'warning';
 
-		o = s.option(form.Value, 'dns_port', _('Port DNS'));
-		o.datatype = 'port';
-		o.default = '5353';
-		o.description = _('Port pertama DNS Xray; port kedua = port ini + 1.');
+		/* v1.0.0-11: dns_port (Xray 5353) dihapus — DNS LAN lewat
+		   https-dns-proxy 127.0.0.1:5053/:5054 (tetap). */
 
-		o = s.option(form.Value, 'tproxy_port', _('Port TPROXY'));
+		/* v1.0.0-21: mode proxy REDIRECT (NAT), bukan TPROXY. Kunci UCI
+		   tetap 'tproxy_port' (kompatibilitas config), hanya label yang
+		   diganti. */
+		o = s.option(form.Value, 'tproxy_port', _('Port Proxy (REDIRECT)'));
 		o.datatype = 'port';
 		o.default = '12345';
+		o.description = _('Port lokal tempat trafik LAN di-redirect (NAT) ke Xray.');
 
 		o = s.option(form.Value, 'socks_port', _('Port SOCKS'));
 		o.datatype = 'port';
@@ -61,7 +75,7 @@ return view.extend({
 
 		o = s.option(form.Value, 'lan_iface', _('Interface LAN'));
 		o.default = 'br-lan';
-		o.description = _('Interface LAN yang trafiknya di-TPROXY.');
+		o.description = _('Interface LAN yang trafiknya di-redirect ke proxy.');
 
 		o = s.option(form.Value, 'geodata_dir', _('Direktori geodata'));
 		o.default = '/usr/share/tmw';

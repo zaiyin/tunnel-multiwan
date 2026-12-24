@@ -148,9 +148,12 @@ perubahan jaringan, lalu restart dnsmasq:
 /etc/init.d/tunnel-multiwan stop
 /etc/init.d/tunnel-multiwan disable
 uci set tunnel-multiwan.global.enabled=0; uci commit tunnel-multiwan
+uci del_list dhcp.@dnsmasq[0].server="127.0.0.1#5053" 2>/dev/null
+uci del_list dhcp.@dnsmasq[0].server="127.0.0.1#5054" 2>/dev/null
 uci del_list dhcp.@dnsmasq[0].server="127.0.0.1#5353" 2>/dev/null
 uci del_list dhcp.@dnsmasq[0].server="127.0.0.1#5354" 2>/dev/null
 uci commit dhcp; /etc/init.d/dnsmasq restart
+/etc/init.d/https-dns-proxy stop 2>/dev/null
 nft delete table inet tmw 2>/dev/null
 nft delete table inet tmw-nat 2>/dev/null
 ```

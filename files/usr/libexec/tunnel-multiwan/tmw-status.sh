@@ -58,7 +58,8 @@ GEO_ASSET_DIR="$(tmw_geo_asset_dir)"
 
 config_get_bool ENABLED global enabled 1
 config_get LOG_LEVEL global log_level warning
-config_get DNS_PORT global dns_port 5353
+# v1.0.0-11: DNS LAN lewat https-dns-proxy :5053/:5054 (bukan Xray 5353).
+DNS_PORT=5053
 config_get_bool DNS_ENABLED dns enabled 1
 config_get DOH1 dns doh ''
 config_get DOH2 dns doh2 ''
@@ -77,9 +78,19 @@ WANS='[]'
 _wan_status_cb() {
 	# arg: sec mark table mode node in_lb
 	local sec="$1" mark="$2" table="$3" mode="$4" node="$5" in_lb="$6"
-	local dev="" gw="" up=0
-	network_get_device dev "$sec" 2>/dev/null
-	network_get_gateway gw "$sec" 2>/dev/null
+	local dev="" gw="" up=0 iface
+	# Sama seperti setup-net.sh (cara PassWall2): interface UCI adalah nama
+	# device (misal wwan0); gateway dari tabel main untuk device itu.
+	config_get iface "$sec" interface ""
+	if [ -n "$iface" ]; then
+		dev="$iface"
+		gw="$(ip route show dev "$dev" 2>/dev/null | awk '/^default via/ {print $3; exit}')"
+		[ -z "$gw" ] && gw="$(ip route show dev "$dev" 2>/dev/null | awk '/via/ {print $3; exit}')"
+	fi
+	if [ -z "$dev" ] || [ -z "$gw" ]; then
+		network_get_device dev "$sec" 2>/dev/null
+		network_get_gateway gw "$sec" 2>/dev/null
+	fi
 	[ -n "$gw" ] && up=1
 	WANS="$(printf '%s' "$WANS" | jq --arg name "$sec" --arg mode "$mode" \
 		--arg node "$node" --argjson in_lb "$([ "$in_lb" = 1 ] && echo true || echo false)" \
@@ -95,12 +106,47 @@ if [ -f "$LOGFILE" ]; then
 	LOG_TAIL="$(tail -n 10 "$LOGFILE" 2>/dev/null | jq -R -s 'split("\n") | map(select(length > 0))')"
 fi
 
+# v1.0.0-22: statistik nyata dari access log Xray + DHCP leases (untuk
+# kartu Status). Timestamp access log UTC, format "YYYY/MM/DD HH:MM:SS.mmm"
+# — bandingkan leksikografis dengan cutoff (format lebar tetap, jadi aman).
+# active_clients = IP LAN berbeda yang diterima tproxy-in 10 menit terakhir;
+# recent_conns = koneksi tproxy-in yang diterima 5 menit terakhir;
+# lan_devices = lease DHCP aktif di /tmp/dhcp.leases (expiry > sekarang).
+# Semua 0 bila file tidak ada / tidak bisa dibaca — jangan angka palsu.
+ACCESS_LOG="/var/log/tunnel-multiwan-access.log"
+ACTIVE_CLIENTS=0
+RECENT_CONNS=0
+NOW_UTC="$(date -u +%s 2>/dev/null)"
+if [ -n "$NOW_UTC" ] && [ -f "$ACCESS_LOG" ]; then
+	CUT10="$(date -u -d "@$((NOW_UTC - 600))" "+%Y/%m/%d %H:%M:%S" 2>/dev/null)"
+	CUT5="$(date -u -d "@$((NOW_UTC - 300))" "+%Y/%m/%d %H:%M:%S" 2>/dev/null)"
+	if [ -n "$CUT10" ] && [ -n "$CUT5" ]; then
+		ACTIVE_CLIENTS="$(tail -n 500 "$ACCESS_LOG" 2>/dev/null | awk -v cut="$CUT10" '
+			$7 == "[tproxy-in" && $5 == "accepted" && ($1 " " substr($2, 1, 8)) >= cut {
+				src = $4; sub(/:[0-9]+$/, "", src);
+				if (!(src in seen)) { seen[src] = 1; n++ }
+			} END { print n + 0 }')"
+		RECENT_CONNS="$(tail -n 500 "$ACCESS_LOG" 2>/dev/null | awk -v cut="$CUT5" '
+			$7 == "[tproxy-in" && $5 == "accepted" && ($1 " " substr($2, 1, 8)) >= cut { n++ }
+			END { print n + 0 }')"
+	fi
+fi
+LAN_DEVICES=0
+if [ -f /tmp/dhcp.leases ]; then
+	NOW_EPOCH="$(date +%s 2>/dev/null)"
+	if [ -n "$NOW_EPOCH" ]; then
+		LAN_DEVICES="$(awk -v now="$NOW_EPOCH" '$1 > now { n++ } END { print n + 0 }' /tmp/dhcp.leases 2>/dev/null)"
+	fi
+fi
+
 jq -n \
 	--argjson running "$RUNNING" --argjson pid "$PID" --argjson uptime "$UPTIME" \
 	--argjson xray_pid "$XRAY_PID" --argjson xray_running "$XRAY_RUNNING" \
 	--arg version "$VERSION" --argjson enabled "$([ "$ENABLED" = 1 ] && echo true || echo false)" \
 	--argjson config_ok "$CONFIG_OK" --arg log_level "$LOG_LEVEL" \
 	--argjson nodes "$NODES" --argjson rules "$RULES" \
+	--argjson active_clients "$ACTIVE_CLIENTS" --argjson recent_conns "$RECENT_CONNS" \
+	--argjson lan_devices "$LAN_DEVICES" \
 	--argjson wans "$WANS" --argjson nft_ok "$NFT_OK" --argjson dnsmasq_ok "$DNSMASQ_OK" \
 	--arg doh "$DOH1" --arg doh2 "$DOH2" \
 	--argjson dns_enabled "$([ "$DNS_ENABLED" = 1 ] && echo true || echo false)" \
@@ -111,7 +157,9 @@ jq -n \
 		running: ($running == 1), pid: $pid, uptime: $uptime, version: $version,
 		xray_pid: $xray_pid, xray_running: ($xray_running == 1),
 		enabled: $enabled, config_ok: ($config_ok == 1), log_level: $log_level,
-		nodes: $nodes, rules: $rules, wans: $wans,
+		nodes: $nodes, rules: $rules,
+		active_clients: $active_clients, recent_conns: $recent_conns,
+		lan_devices: $lan_devices, wans: $wans,
 		dns: {enabled: $dns_enabled, doh: $doh, doh2: $doh2,
 		      block_port53: $block53, redirect_lan53: $redirect53,
 		      nft_ok: ($nft_ok == 1), dnsmasq_ok: ($dnsmasq_ok == 1)},
